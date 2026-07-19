@@ -43,7 +43,7 @@ import {
   ZlibPacketWriter,
 } from "./zlib";
 
-import { MESSAGE_HANDLERS } from "./handlers";
+let messageHandlers;
 
 const GEX_MIN_BITS = 2048; // RFC 8270
 const GEX_MAX_BITS = 8192; // RFC 8270
@@ -1807,7 +1807,8 @@ export function onKEXPayload(this: any, state, payload) {
     case MESSAGE.IGNORE:
     case MESSAGE.UNIMPLEMENTED:
     case MESSAGE.DEBUG:
-      return MESSAGE_HANDLERS[type](this, payload);
+      if (!messageHandlers) messageHandlers = require("./handlers").default;
+      return messageHandlers[type](this, payload);
     case MESSAGE.KEXINIT:
       if (!state.firstPacket) {
         return doFatalError(

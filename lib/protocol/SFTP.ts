@@ -679,7 +679,7 @@ export class SFTP extends EventEmitter {
         // (null position), so we just attempt to append to the end of the file
         // instead
         if (position === null) {
-          const tryStat = (er, { size }) => {
+          const tryStat = (er, st) => {
             if (er) {
               // Try stat() for sftp servers that may not support fstat() for
               // whatever reason
@@ -693,7 +693,7 @@ export class SFTP extends EventEmitter {
               });
               return;
             }
-            writeAll(this, handle, buffer, 0, buffer.length, size, callback);
+            writeAll(this, handle, buffer, 0, buffer.length, st.size, callback);
           };
           this.fstat(handle, tryStat);
           return;
@@ -2125,7 +2125,7 @@ function fastXfer(src, dst, srcPath, dstPath, opts, cb) {
     if (fileSize === undefined) src.fstat(srcHandle, tryStat);
     else tryStat(null, { size: fileSize });
 
-    function tryStat(err, { size }) {
+    function tryStat(err, attrs) {
       if (err) {
         if (src !== fs) {
           // Try stat() for sftp servers that may not support fstat() for
@@ -2138,7 +2138,7 @@ function fastXfer(src, dst, srcPath, dstPath, opts, cb) {
         }
         return onerror(err);
       }
-      fsize = size;
+      fsize = attrs.size;
 
       dst.open(dstPath, "w", (err, destHandle) => {
         if (err) return onerror(err);
@@ -2667,19 +2667,16 @@ const CLIENT_HANDLERS = {
     sftp._extensions = extensions;
 
     if (extensions["limits@openssh.com"] === "1") {
-      return requestLimits(
-        sftp,
-        (err, { maxPktLen, maxReadLen, maxWriteLen, maxOpenHandles }) => {
-          if (!err) {
-            if (maxPktLen > 0) sftp._maxOutPktLen = maxPktLen;
-            if (maxReadLen > 0) sftp._maxReadLen = maxReadLen;
-            if (maxWriteLen > 0) sftp._maxWriteLen = maxWriteLen;
-            sftp.maxOpenHandles =
-              maxOpenHandles > 0 ? maxOpenHandles : Infinity;
-          }
-          sftp.emit("ready");
+      return requestLimits(sftp, (err, limits) => {
+        if (!err) {
+          const { maxPktLen, maxReadLen, maxWriteLen, maxOpenHandles } = limits;
+          if (maxPktLen > 0) sftp._maxOutPktLen = maxPktLen;
+          if (maxReadLen > 0) sftp._maxReadLen = maxReadLen;
+          if (maxWriteLen > 0) sftp._maxWriteLen = maxWriteLen;
+          sftp.maxOpenHandles = maxOpenHandles > 0 ? maxOpenHandles : Infinity;
         }
-      );
+        sftp.emit("ready");
+      });
     }
 
     sftp.emit("ready");
@@ -3782,7 +3779,7 @@ class WriteStream {
 
         // SFTPv3 requires absolute offsets, no matter the open flag used
         if (this.flags[0] === "a") {
-          const tryStat = (err, { size }) => {
+          const tryStat = (err, st) => {
             if (err) {
               // Try stat() for sftp servers that may not support fstat() for
               // whatever reason
@@ -3797,7 +3794,7 @@ class WriteStream {
               return;
             }
 
-            this.pos = size;
+            this.pos = st.size;
             this.emit("open", handle);
             this.emit("ready");
           };
